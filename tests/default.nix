@@ -3,7 +3,14 @@
 let
   python = pkgs.python3.withPackages (p: [ p.pyyaml ]);
   fixture = ../examples/python;
-  project = pkgs.pixi-purifier.buildPixiProject { src = fixture; };
+  project = pkgs.pixi-purifier.buildPixiProject {
+    src = fixture;
+    nativeLibraries.default.bzip2 = {
+      owner = "bzip2";
+      library = "lib/libbz2.so";
+      headers."include/bzlib.h" = "bzip2";
+    };
+  };
   # A tracked copy is readable during strict evaluation without first
   # materializing a filtered store path. The check below verifies its
   # complete contents and the same metadata exclusions as the filter.
@@ -73,6 +80,10 @@ in
     test -e ${external.tests}
     touch "$out"
   '';
+  native-ffi = import ./native-ffi.nix {
+    inherit pkgs;
+    projection = project.packages.environment.projections.native;
+  };
 }
 // pkgs.lib.genAttrs [
   "conformance-stale"

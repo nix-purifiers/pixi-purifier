@@ -183,6 +183,24 @@ pixi-purifier publish \
 `lib.pixi-purifier.readLock` exposes the shared in-memory lock shape. CI
 checks environment and release reproducibility with `nix build --rebuild`.
 
+### Use an installed library from C, Python, or Java
+
+Select the Pixi environment, a shared library within it, and each file's
+locked Conda package owner.
+
+```nix
+nativeLibraries.default.bzip2 = {
+  owner = "bzip2";
+  library = "lib/libbz2.so";
+  headers."include/bzlib.h" = "bzip2";
+};
+```
+
+`projections.default` and `packages.default.projections` expose the native,
+Python FFI, and Java FFI catalogs. The catalogs identify the original installed
+files, include directories, and a receipt for their locked Conda ownership.
+Use the library's C ABI signatures in your foreign-function bindings.
+
 ## Credits
 
 The purifier idea was inspired by nixcloud's
