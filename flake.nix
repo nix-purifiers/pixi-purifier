@@ -25,7 +25,9 @@
             nixpkgsSrc = nixpkgs;
             purifierSrc = purifier;
           };
-          buildPixiProject = scope.callPackage ./pkgs/build-pixi-project/default.nix { purifier = shared final.lib; };
+          buildPixiProject = scope.callPackage ./pkgs/build-pixi-project/default.nix {
+            purifier = shared final.lib;
+          };
         });
       };
       pkgsFor =
