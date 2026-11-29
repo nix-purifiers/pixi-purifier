@@ -11,18 +11,10 @@ let
       headers."include/bzlib.h" = "bzip2";
     };
   };
-  externalSource = builtins.path {
-    path = fixture;
-    name = "pixi-external-source";
-    filter =
-      path: type:
-      !(builtins.elem (baseNameOf path) [
-        "pixi.lock"
-        "pixi-purifier.lock.json"
-        ".pixi"
-        ".pixi-purifier"
-      ]);
-  };
+  # A tracked copy is readable during strict evaluation without first
+  # materializing a filtered store path. The check below verifies its
+  # complete contents and the same metadata exclusions as the filter.
+  externalSource = ./static/python-external;
   external = pkgs.pixi-purifier.buildPixiProject {
     src = externalSource;
     lockFile = fixture + "/pixi-purifier.lock.json";
@@ -82,7 +74,12 @@ in
         python ${./editor.py}
         touch "$out"
       '';
-  conformance-external = external.tests;
+  conformance-external = pkgs.runCommand "pixi-conformance-external" { } ''
+    diff -r --exclude=pixi.lock --exclude=pixi-purifier.lock.json --exclude=.pixi --exclude=.pixi-purifier ${fixture} ${externalSource}
+    test -z "$(find ${externalSource} \( -name pixi.lock -o -name pixi-purifier.lock.json -o -name .pixi -o -name .pixi-purifier \) -print -quit)"
+    test -e ${external.tests}
+    touch "$out"
+  '';
   native-ffi = import ./native-ffi.nix {
     inherit pkgs;
     projection = project.packages.environment.projections.native;
