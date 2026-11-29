@@ -3,7 +3,14 @@
 let
   python = pkgs.python3.withPackages (p: [ p.pyyaml ]);
   fixture = ../examples/python;
-  project = pkgs.pixi-purifier.buildPixiProject { src = fixture; };
+  project = pkgs.pixi-purifier.buildPixiProject {
+    src = fixture;
+    nativeLibraries.default.bzip2 = {
+      owner = "bzip2";
+      library = "lib/libbz2.so";
+      headers."include/bzlib.h" = "bzip2";
+    };
+  };
   externalSource = builtins.path {
     path = fixture;
     name = "pixi-external-source";
@@ -22,7 +29,9 @@ let
     pixiLock = fixture + "/pixi.lock";
   };
   parsed = pkgs.writeText "pixi-native-parsed.json" (
-    builtins.toJSON (import ../lib-overlays/default/yaml.nix { inherit (pkgs) lib; } (fixture + "/pixi.lock"))
+    builtins.toJSON (
+      import ../lib-overlays/default/yaml.nix { inherit (pkgs) lib; } (fixture + "/pixi.lock")
+    )
   );
   errorCheck =
     case:
@@ -74,6 +83,10 @@ in
         touch "$out"
       '';
   conformance-external = external.tests;
+  native-ffi = import ./native-ffi.nix {
+    inherit pkgs;
+    projection = project.packages.environment.projections.native;
+  };
 }
 // pkgs.lib.genAttrs [
   "conformance-stale"

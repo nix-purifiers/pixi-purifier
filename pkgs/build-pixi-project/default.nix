@@ -22,6 +22,8 @@
     if builtins.pathExists (src + "/pixi.toml") then src + "/pixi.toml" else src + "/pyproject.toml",
   fetchers ? { },
   testCommand ? null,
+  # Named installed shared libraries, grouped by their locked environment.
+  nativeLibraries ? { },
 }:
 let
   lock = purifier.checkLock (
@@ -73,7 +75,51 @@ let
     name:
     runCommand "pixi-${name}-environment" { }
       ''ln -s ${workspace}/workspace/.pixi/envs/${name} "$out"'';
-  packages = lib.genAttrs names environment;
+  environments = lib.genAttrs names environment;
+  lockedPackages =
+    name:
+    let
+      urls = map (record: record.conda) (
+        builtins.filter (record: record ? conda) lock.outputs.${name}.packages.${platform}
+      );
+      byUrl = lib.groupBy (entry: entry.url) lock.entries;
+    in
+    lib.listToAttrs (
+      map (
+        url:
+        let
+          entry = builtins.head byUrl.${url};
+          filename = baseNameOf entry.path;
+          parts = builtins.match "(.+)-[^-]+-[^-]+\\.(conda|tar\\.bz2)" filename;
+        in
+        if parts == null then
+          throw "pixi-purifier: invalid locked Conda filename ${filename}"
+        else
+          {
+            name = builtins.head parts;
+            value = {
+              inherit filename;
+              sha256 = builtins.convertHash {
+                hash = entry.hash;
+                toHashFormat = "base16";
+              };
+            };
+          }
+      ) urls
+    );
+  projections = lib.mapAttrs (
+    name: targets:
+    purifier.condaNativeProjections {
+      producer = environments.${name};
+      inherit (stdenv.hostPlatform) system;
+      inherit targets runCommand python3;
+      lockedPackages = lockedPackages name;
+    }
+  ) nativeLibraries;
+  packages = lib.mapAttrs (
+    name: package:
+    package // lib.optionalAttrs (projections ? ${name}) { projections = projections.${name}; }
+  ) environments;
   default = if builtins.elem "default" names then "default" else builtins.head names;
   source = lib.cleanSourceWith {
     inherit src;
@@ -124,6 +170,9 @@ in
 assert
   names != [ ]
   || throw "pixi-purifier: no locked environments for ${platform}; run pixi-purifier lock with this platform in the manifest";
+assert
+  lib.all (name: builtins.elem name names) (builtins.attrNames nativeLibraries)
+  || throw "pixi-purifier: nativeLibraries names an environment without a lock for ${platform}.";
 {
   packages = packages // {
     environment = packages.${default};
@@ -131,3 +180,4 @@ assert
   inherit tests release workspace;
   fetches = lock.entries;
 }
+// lib.optionalAttrs (nativeLibraries != { }) { inherit projections; }
